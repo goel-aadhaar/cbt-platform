@@ -126,6 +126,23 @@ export function acceptInvite(
   });
 }
 
+/** Ask for a reset link. Answers the same whether or not the account exists. */
+export function forgotPassword(
+  who: { email: string } | { instituteSlug: string; rollNumber: string },
+): Promise<{ requested: boolean }> {
+  return apiFetch("/auth/password/forgot", { method: "POST", body: who });
+}
+
+export function resetPassword(
+  token: string,
+  password: string,
+): Promise<AcceptInviteResult> {
+  return apiFetch<AcceptInviteResult>("/auth/password/reset", {
+    method: "POST",
+    body: { token, password },
+  });
+}
+
 /**
  * POST /auth/login/verify — step 2 for staff and platform alike.
  *

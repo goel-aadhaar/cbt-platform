@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 
 import type { LoginResult } from './auth.service';
@@ -18,7 +19,10 @@ import { AuthService } from './auth.service';
 import type { AuthUser } from './auth.types';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { Public } from './decorators/public.decorator';
+import { AcceptInviteDto } from './invitation/dto/invite.dto';
+import { InvitationService } from './invitation/invitation.service';
 import {
+  ForgotPasswordDto,
   LoginDto,
   ResendLoginOtpDto,
   SelectRoleDto,
@@ -33,6 +37,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly jwt: JwtService,
+    private readonly invitations: InvitationService,
   ) {}
 
   /**
@@ -78,6 +83,27 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   resendLoginOtp(@Body() dto: ResendLoginOtpDto) {
     return this.auth.resendLoginOtp(dto.challengeId);
+  }
+
+  /**
+   * Always answers the same, whether or not the account exists. Tighter than
+   * the global budget because Registration Numbers are sequential and each hit
+   * can put an email in someone's inbox.
+   */
+  @Public()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post('password/forgot')
+  @HttpCode(HttpStatus.OK)
+  async forgotPassword(@Body() dto: ForgotPasswordDto) {
+    await this.invitations.requestPasswordReset(dto);
+    return { requested: true };
+  }
+
+  @Public()
+  @Post('password/reset')
+  @HttpCode(HttpStatus.OK)
+  resetPassword(@Body() dto: AcceptInviteDto) {
+    return this.invitations.resetPassword(dto.token, dto.password);
   }
 
   @Public()

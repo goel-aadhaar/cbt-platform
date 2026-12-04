@@ -63,10 +63,10 @@ import { TenantContextInterceptor } from './tenant/tenant-context.interceptor';
     SesMailService,
     ResendMailService,
     /**
-     * Mail port (§2.6). Resend is PRIMARY, SES is SECONDARY, console logging
+     * Mail port (§2.6). SES is PRIMARY, Resend is SECONDARY, console logging
      * is the dev fallback until either is configured — matching MediaModule's
      * "S3 the moment a bucket is set" pattern. When BOTH are configured, a
-     * failed Resend send is retried live against SES (`FailoverMailService`)
+     * failed SES send is retried live against Resend (`FailoverMailService`)
      * rather than the choice being made once at boot and never revisited.
      */
     {
@@ -87,10 +87,10 @@ import { TenantContextInterceptor } from './tenant/tenant-context.interceptor';
         const resendReady = Boolean(auth.resendApiKey && auth.resendFromEmail);
         const sesReady = Boolean(auth.sesFromEmail);
         if (resendReady && sesReady) {
-          return new FailoverMailService(resend, ses);
+          return new FailoverMailService(ses, resend);
         }
-        if (resendReady) return resend;
         if (sesReady) return ses;
+        if (resendReady) return resend;
         return console;
       },
     },

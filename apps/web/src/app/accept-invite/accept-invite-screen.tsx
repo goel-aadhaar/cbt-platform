@@ -9,7 +9,11 @@ import { STAFF_LOGIN_FIELD, STUDENT_LOGIN_FIELD } from "@drsk/shared";
 
 import { EyeIcon, EyeOffIcon } from "@/components/icons";
 import { ApiError } from "@/lib/api";
-import { acceptInvite, type AcceptInviteResult } from "@/lib/auth";
+import {
+  acceptInvite,
+  resetPassword,
+  type AcceptInviteResult,
+} from "@/lib/auth";
 
 /**
  * Lands here from the link in an invite email (built by the API as
@@ -17,7 +21,7 @@ import { acceptInvite, type AcceptInviteResult } from "@/lib/auth";
  * route at all until now, so every invited admin/teacher/student hit a 404
  * on the one link the whole invite flow depends on.
  */
-export function AcceptInviteScreen() {
+export function AcceptInviteScreen({ reset = false }: { reset?: boolean }) {
   const params = useSearchParams();
   const token = params.get("token");
 
@@ -62,7 +66,7 @@ export function AcceptInviteScreen() {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await acceptInvite(token, password);
+      const res = await (reset ? resetPassword : acceptInvite)(token, password);
       setResult(res);
     } catch (err) {
       setError(
@@ -70,7 +74,7 @@ export function AcceptInviteScreen() {
           ? err.message
           : err instanceof Error
             ? err.message
-            : "Could not activate the account.",
+            : "Could not set the password.",
       );
       setSubmitting(false);
     }
@@ -96,18 +100,20 @@ export function AcceptInviteScreen() {
         {!token ? (
           <>
             <h1 className="text-2xl font-bold tracking-[-0.5px] text-brand">
-              Invalid invite link
+              {reset ? "Invalid reset link" : "Invalid invite link"}
             </h1>
             <p className="mt-2 text-base leading-6 text-muted">
-              This link is missing its token, so there&apos;s no invitation to
-              act on. Check that you copied the full link from the email, or ask
-              whoever invited you to resend it.
+              This link is missing its token. Check that you copied the full
+              link from the email,{" "}
+              {reset
+                ? "or request a new one from the sign-in page."
+                : "or ask whoever invited you to resend it."}
             </p>
           </>
         ) : result ? (
           <>
             <h1 className="text-2xl font-bold tracking-[-0.5px] text-brand">
-              Account activated
+              {reset ? "Password changed" : "Account activated"}
             </h1>
             <p className="mt-2 text-base leading-6 text-muted">
               Your account
@@ -121,8 +127,15 @@ export function AcceptInviteScreen() {
                 </>
               )}{" "}
               is ready. Sign in with the password you just set and the details
-              below. We&apos;ve also emailed them to{" "}
-              <span className="font-semibold text-ink">{result.email}</span>.
+              below.
+              {!reset && (
+                <>
+                  {" "}
+                  We&apos;ve also emailed them to{" "}
+                  <span className="font-semibold text-ink">{result.email}</span>
+                  .
+                </>
+              )}
             </p>
 
             {signInRows.length > 0 && (
@@ -151,11 +164,12 @@ export function AcceptInviteScreen() {
         ) : (
           <>
             <h1 className="text-2xl font-bold tracking-[-0.5px] text-brand">
-              Set your password
+              {reset ? "Choose a new password" : "Set your password"}
             </h1>
             <p className="mt-2 text-base leading-6 text-muted">
-              Choose a password to activate your account. You&apos;ll use it to
-              sign in from now on.
+              {reset
+                ? "You will be signed out everywhere and use this password from now on."
+                : "Choose a password to activate your account. You'll use it to sign in from now on."}
             </p>
 
             <form
@@ -216,6 +230,15 @@ export function AcceptInviteScreen() {
                 )}
               </label>
 
+              {error && reset && (
+                <Link
+                  href="/login"
+                  className="text-sm font-semibold text-brand hover:underline"
+                >
+                  Back to sign in
+                </Link>
+              )}
+
               {error && (
                 <p
                   role="alert"
@@ -230,7 +253,11 @@ export function AcceptInviteScreen() {
                 disabled={!valid || submitting}
                 className="mt-2 flex w-full items-center justify-center gap-2 rounded bg-brand px-6 py-3.5 text-sm font-bold uppercase text-white transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {submitting ? "Activating…" : "Set password & activate"}
+                {submitting
+                  ? "Saving…"
+                  : reset
+                    ? "Change password"
+                    : "Set password & activate"}
               </button>
             </form>
           </>

@@ -6,6 +6,7 @@ import {
   InvitationEmail,
   MailService,
   OtpEmail,
+  PasswordResetEmail,
   WelcomeEmail,
 } from './mail.service';
 
@@ -22,6 +23,13 @@ export class ConsoleMailService extends MailService {
       `📧 Invitation → ${email.name} <${email.to}> as ${email.role}` +
         (email.institute ? ` @ ${email.institute}` : '') +
         ` | accept: ${email.inviteUrl}`,
+    );
+    return Promise.resolve();
+  }
+
+  sendPasswordReset(email: PasswordResetEmail): Promise<void> {
+    this.logger.log(
+      `🔑 Password reset → ${email.name} <${email.to}> | reset: ${email.resetUrl}`,
     );
     return Promise.resolve();
   }

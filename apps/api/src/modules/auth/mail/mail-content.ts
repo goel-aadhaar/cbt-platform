@@ -8,6 +8,7 @@ import {
   ContactMessageEmail,
   InvitationEmail,
   OtpEmail,
+  PasswordResetEmail,
   WelcomeEmail,
 } from './mail.service';
 
@@ -52,6 +53,30 @@ export function invitationContent(email: InvitationEmail): EmailContent {
       `${greeting}\n\n` +
       `${stripHtml(body)}\n\n` +
       `Accept your invitation: ${email.inviteUrl}\n`,
+  };
+}
+
+export function passwordResetContent(email: PasswordResetEmail): EmailContent {
+  const intro = `Use the link below to choose a new password. It works once and expires in ${email.expiresInMinutes} minutes.`;
+  const ignore =
+    "Didn't ask for this? You can ignore this email — your password is unchanged.";
+  return {
+    subject: 'Reset your Codonmind Nexus password',
+    html: layout(`
+      <p>Hi ${escapeHtml(email.name)},</p>
+      <p>${intro}</p>
+      <p style="margin: 28px 0;">
+        <a href="${email.resetUrl}" style="${buttonStyle}">Reset password</a>
+      </p>
+      <p style="color:#6b7280;font-size:13px;">
+        If the button doesn't work, copy this link into your browser:<br />
+        <a href="${email.resetUrl}">${email.resetUrl}</a>
+      </p>
+      <p style="color:#6b7280;font-size:13px;">${ignore}</p>
+    `),
+    text:
+      `Hi ${email.name},\n\n${intro}\n\n` +
+      `Reset your password: ${email.resetUrl}\n\n${ignore}\n`,
   };
 }
 

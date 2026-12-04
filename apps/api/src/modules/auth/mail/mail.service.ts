@@ -8,6 +8,15 @@ export interface InvitationEmail {
   institute?: string;
 }
 
+export interface PasswordResetEmail {
+  to: string;
+  name: string;
+  /** Fully-built reset-password URL (frontend link with the raw token). */
+  resetUrl: string;
+  /** Minutes until the link stops working, so the message can say so. */
+  expiresInMinutes: number;
+}
+
 export interface OtpEmail {
   to: string;
   name: string;
@@ -56,6 +65,7 @@ export interface ContactMessageEmail {
 export abstract class MailService {
   abstract sendInvitation(email: InvitationEmail): Promise<void>;
   abstract sendLoginOtp(email: OtpEmail): Promise<void>;
+  abstract sendPasswordReset(email: PasswordResetEmail): Promise<void>;
   /** Sent once, right after the invitee sets their password and activates. */
   abstract sendWelcome(email: WelcomeEmail): Promise<void>;
   /** Delivers a public contact-form submission to the business inbox. */

@@ -146,16 +146,16 @@ const hasResend = Boolean(api.RESEND_API_KEY && api.RESEND_FROM_EMAIL);
 const hasSes = Boolean(api.AWS_SES_FROM_EMAIL);
 if (isProd && !hasResend && !hasSes) {
   fail(
-    'Neither RESEND_API_KEY+RESEND_FROM_EMAIL (primary) nor AWS_SES_FROM_EMAIL ' +
+    'Neither AWS_SES_FROM_EMAIL (primary) nor RESEND_API_KEY+RESEND_FROM_EMAIL ' +
       '(secondary) is set. MailService falls back to the console adapter, so ' +
       'OTP codes and invite links are written to the API log and never sent - ' +
       'nobody can sign in or accept an invitation.',
   );
-} else if (isProd && !hasResend) {
+} else if (isProd && !(hasSes && hasResend)) {
   warn(
-    'RESEND_API_KEY/RESEND_FROM_EMAIL are unset, so mail runs on AWS SES alone ' +
-      'with no live fallback if it has a bad day. Configure Resend as the ' +
-      'primary transport, or leave this as an accepted single-provider setup.',
+    `Mail runs on ${hasSes ? 'AWS SES' : 'Resend'} alone, with no live fallback if it ` +
+      'has a bad day. SES is the primary transport and Resend the secondary; ' +
+      'set both, or leave this as an accepted single-provider setup.',
   );
 }
 

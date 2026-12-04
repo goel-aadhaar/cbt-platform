@@ -6,6 +6,7 @@ import {
   contactMessageContent,
   invitationContent,
   loginOtpContent,
+  passwordResetContent,
   welcomeContent,
 } from './mail-content';
 import {
@@ -13,12 +14,13 @@ import {
   InvitationEmail,
   MailService,
   OtpEmail,
+  PasswordResetEmail,
   WelcomeEmail,
 } from './mail.service';
 
 /**
- * AWS SES mail adapter (§2.6) — the secondary transport, used when Resend is
- * unconfigured or fails (see AuthModule's `MailService` factory).
+ * AWS SES mail adapter (§2.6) — the PRIMARY mail transport; see AuthModule's
+ * `MailService` factory for how it pairs with Resend as the secondary.
  *
  * The AWS SDK is loaded lazily so the package is only required once SES is
  * actually configured; the platform ships and runs without it (infrastructure
@@ -107,6 +109,11 @@ export class SesMailService extends MailService {
 
   async sendInvitation(email: InvitationEmail): Promise<void> {
     const { subject, html, text } = invitationContent(email);
+    await this.send({ to: email.to, subject, html, text });
+  }
+
+  async sendPasswordReset(email: PasswordResetEmail): Promise<void> {
+    const { subject, html, text } = passwordResetContent(email);
     await this.send({ to: email.to, subject, html, text });
   }
 

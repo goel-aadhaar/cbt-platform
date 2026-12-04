@@ -67,10 +67,10 @@ export const envSchema = z.object({
   /**
    * Email delivery (§2.6). Optional: invite links and OTP codes log to the
    * console until one of these is set, matching the media module's "S3 the
-   * moment a bucket is configured" pattern. Resend is the PRIMARY transport
-   * (activates on RESEND_API_KEY + RESEND_FROM_EMAIL); SES is the
-   * SECONDARY, used alone if Resend isn't configured, or as a live fallback
-   * if a Resend send fails — see AuthModule's `MailService` factory.
+   * moment a bucket is configured" pattern. SES is the PRIMARY transport
+   * (activates on AWS_SES_FROM_EMAIL); Resend (RESEND_API_KEY +
+   * RESEND_FROM_EMAIL) is the SECONDARY, used alone if SES isn't configured,
+   * or as a live fallback if an SES send fails — see AuthModule's `MailService` factory.
    */
   AWS_SES_FROM_EMAIL: blankAsUnset(z.string().email().optional()),
   AWS_SES_FROM_NAME: blankAsUnset(z.string().optional()),

@@ -19,6 +19,7 @@ import {
 
 import { ApiError } from "@/lib/api";
 import {
+  forgotPassword,
   logout,
   resendLoginOtp,
   ResendOtpError,
@@ -73,6 +74,8 @@ export function LoginScreen() {
   /** Non-null once a password is accepted and a code has been emailed. */
   const [challenge, setChallenge] = useState<OtpChallenge | null>(null);
   const [code, setCode] = useState("");
+  /** Non-null while the "forgot password" form, or its confirmation, shows. */
+  const [forgot, setForgot] = useState<"form" | "sent" | null>(null);
 
   /**
    * Resend control state. `resendCountdownEndsAt` is the wall-clock instant
@@ -115,14 +118,16 @@ export function LoginScreen() {
    * choice carried weight. It never did — the API authorises every request
    * from the token, not from anything chosen here.
    */
-  const step: "audience" | "credentials" | "otp" | "role" =
+  const step: "audience" | "credentials" | "forgot" | "otp" | "role" =
     choices !== null
       ? "role"
       : challenge !== null
         ? "otp"
         : audience === null
           ? "audience"
-          : "credentials";
+          : forgot !== null
+            ? "forgot"
+            : "credentials";
 
   /**
    * 401 is the one failure worth softening: the server says "Invalid
@@ -282,6 +287,36 @@ export function LoginScreen() {
     await requestStaffCode();
   }
 
+  function openForgot() {
+    setError(null);
+    setPassword("");
+    setForgot("form");
+  }
+
+  async function submitForgot(e: React.FormEvent) {
+    e.preventDefault();
+    const who =
+      audience === "student"
+        ? {
+            instituteSlug: instituteSlug.trim(),
+            rollNumber: rollNumber.trim(),
+          }
+        : { email: email.trim() };
+    if (Object.values(who).some((v) => !v)) {
+      setError("Fill in every field.");
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      await forgotPassword(who);
+      setForgot("sent");
+    } catch (err) {
+      setError(describe(err, "Could not send the link."));
+    }
+    setSubmitting(false);
+  }
+
   /** Back one screen, dropping anything typed on the way. */
   function back() {
     setError(null);
@@ -291,6 +326,10 @@ export function LoginScreen() {
       // the next sign-in starts clean rather than resuming a limbo session.
       void logout();
       setChoices(null);
+      return;
+    }
+    if (forgot !== null) {
+      setForgot(null);
       return;
     }
     if (challenge !== null) {
@@ -427,10 +466,79 @@ export function LoginScreen() {
                     onChange={setPassword}
                     show={showPassword}
                     onToggle={() => setShowPassword((v) => !v)}
+                    onForgot={openForgot}
                   />
                   {error && <ErrorNote>{error}</ErrorNote>}
                   <SubmitButton submitting={submitting} />
                 </form>
+              </>
+            )}
+
+            {step === "forgot" && (
+              <>
+                <Heading
+                  title="Forgot password"
+                  subtitle={
+                    forgot === "sent"
+                      ? "Check your email."
+                      : "We will email a link to the address registered on your account."
+                  }
+                />
+                {forgot === "sent" ? (
+                  <p role="status" className="text-sm leading-6 text-ink">
+                    If those details match an account, a link is on its way to
+                    its email address. Check spam too. Nothing after a few
+                    minutes? Check what you typed, or ask your institute to
+                    confirm your registered email.
+                  </p>
+                ) : (
+                  <form
+                    onSubmit={submitForgot}
+                    className="flex flex-col gap-4 [@media(max-height:760px)]:gap-3"
+                    noValidate
+                  >
+                    {audience === "student" ? (
+                      <>
+                        <Field
+                          label={STUDENT_LOGIN_FIELD.instituteSlug.label}
+                          id="instituteSlug"
+                          value={instituteSlug}
+                          onChange={setInstituteSlug}
+                          placeholder={
+                            STUDENT_LOGIN_FIELD.instituteSlug.placeholder
+                          }
+                          autoComplete="organization"
+                        />
+                        <Field
+                          label={STUDENT_LOGIN_FIELD.rollNumber.label}
+                          id="rollNumber"
+                          value={rollNumber}
+                          onChange={setRollNumber}
+                          placeholder={
+                            STUDENT_LOGIN_FIELD.rollNumber.placeholder
+                          }
+                          autoComplete="username"
+                        />
+                      </>
+                    ) : (
+                      <Field
+                        label={STAFF_LOGIN_FIELD.email.label}
+                        id="email"
+                        type="email"
+                        value={email}
+                        onChange={setEmail}
+                        placeholder={STAFF_LOGIN_FIELD.email.placeholder}
+                        autoComplete="username"
+                      />
+                    )}
+                    {error && <ErrorNote>{error}</ErrorNote>}
+                    <SubmitButton
+                      submitting={submitting}
+                      label="Email me a link"
+                      busyLabel="Sending…"
+                    />
+                  </form>
+                )}
               </>
             )}
 
@@ -512,6 +620,7 @@ export function LoginScreen() {
                     onChange={setPassword}
                     show={showPassword}
                     onToggle={() => setShowPassword((v) => !v)}
+                    onForgot={openForgot}
                   />
                   {error && <ErrorNote>{error}</ErrorNote>}
                   <SubmitButton submitting={submitting} />
@@ -599,7 +708,15 @@ function ErrorNote({ children }: { children: React.ReactNode }) {
   );
 }
 
-function SubmitButton({ submitting }: { submitting: boolean }) {
+function SubmitButton({
+  submitting,
+  label = "Login",
+  busyLabel = "Signing in…",
+}: {
+  submitting: boolean;
+  label?: string;
+  busyLabel?: string;
+}) {
   return (
     <button
       type="submit"
@@ -608,7 +725,7 @@ function SubmitButton({ submitting }: { submitting: boolean }) {
       aria-busy={submitting || undefined}
     >
       {submitting && <LoadingSpinner size={14} tone="current" label="" />}
-      {submitting ? "Signing in…" : "Login"}
+      {submitting ? busyLabel : label}
       {!submitting && <ArrowRightIcon className="size-3" />}
     </button>
   );
@@ -620,12 +737,14 @@ function PasswordField({
   onChange,
   show,
   onToggle,
+  onForgot,
 }: {
   field: LoginField<"password">;
   value: string;
   onChange: (v: string) => void;
   show: boolean;
   onToggle: () => void;
+  onForgot: () => void;
 }) {
   return (
     <div className="flex flex-col gap-2">
@@ -658,6 +777,13 @@ function PasswordField({
           )}
         </button>
       </div>
+      <button
+        type="button"
+        onClick={onForgot}
+        className="-my-1 min-h-11 self-end text-sm font-semibold text-brand hover:underline"
+      >
+        Forgot password?
+      </button>
     </div>
   );
 }

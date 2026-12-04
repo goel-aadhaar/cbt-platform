@@ -31,6 +31,10 @@ const MAX_ROLL_ATTEMPTS = 5;
  */
 const INVITE_TX_TIMEOUT_MS = 20_000;
 
+const RESET_TTL_MINUTES = 60;
+/** One link email per account in this window, however often it is asked for. */
+const RESET_COOLDOWN_MS = 5 * 60_000;
+
 export interface InvitedUser {
   id: string;
   name: string;
@@ -325,6 +329,175 @@ export class InvitationService {
         : null,
       rollNumber: user.student?.rollNumber,
     };
+  }
+
+  /**
+   * "Forgot password", from the public sign-in page: staff name themselves by
+   * email, students by Institute ID and Registration Number.
+   *
+   * Returns nothing and never fails for an unknown account, so the form cannot
+   * be used to find out who is registered. The email is not awaited for the
+   * same reason: a slow answer would mean "this one exists".
+   *
+   * An account that never accepted its invitation has no password to reset, so
+   * it gets a fresh invitation instead. Platform owners are excluded: for them
+   * the inbox is already the second factor and must not become the only one.
+   *
+   * Reset tokens share the invitation columns. `accept` takes PENDING accounts
+   * only and `resetPassword` ACTIVE only, so neither redeems the other's link.
+   */
+  async requestPasswordReset(who: {
+    email?: string;
+    instituteSlug?: string;
+    rollNumber?: string;
+  }): Promise<void> {
+    const user = await this.findForReset(who);
+    if (
+      !user ||
+      user.status === UserStatus.DISABLED ||
+      user.roles.includes(Role.SUPERADMIN)
+    ) {
+      return;
+    }
+
+    const pending = user.status === UserStatus.PENDING;
+    const { inviteTtlHours, frontendUrl } =
+      this.config.getOrThrow<AuthConfig>('auth');
+    const ttlMs = pending
+      ? inviteTtlHours * 3_600_000
+      : RESET_TTL_MINUTES * 60_000;
+    const previous = {
+      invitationTokenHash: user.invitationTokenHash,
+      invitationExpiresAt: user.invitationExpiresAt,
+    };
+    const issuedAt =
+      previous.invitationExpiresAt &&
+      previous.invitationExpiresAt.getTime() - ttlMs;
+    if (issuedAt && Date.now() - issuedAt < RESET_COOLDOWN_MS) return;
+
+    const rawToken = randomBytes(32).toString('base64url');
+    const tokenHash = this.hashToken(rawToken);
+    // Conditional on the old token, so a burst of requests sends one email.
+    const claimed = await this.prisma.user.updateMany({
+      where: { id: user.id, invitationTokenHash: previous.invitationTokenHash },
+      data: {
+        invitationTokenHash: tokenHash,
+        invitationExpiresAt: new Date(Date.now() + ttlMs),
+      },
+    });
+    if (claimed.count === 0) return;
+
+    const send = pending
+      ? this.mail.sendInvitation({
+          to: user.email,
+          name: user.name,
+          role: user.roles[0],
+          inviteUrl: `${frontendUrl}/accept-invite?token=${rawToken}`,
+          institute: user.institute?.name,
+        })
+      : this.mail.sendPasswordReset({
+          to: user.email,
+          name: user.name,
+          resetUrl: `${frontendUrl}/reset-password?token=${rawToken}`,
+          expiresInMinutes: RESET_TTL_MINUTES,
+        });
+    void send.catch(async (err: unknown) => {
+      this.logger.error(
+        `Password link to user ${user.id} could not be sent: ` +
+          (err instanceof Error ? err.message : String(err)),
+      );
+      // Put the old link back (an unaccepted invitation may still be good) and
+      // lift the cooldown, so asking again retries.
+      await this.prisma.user
+        .updateMany({
+          where: { id: user.id, invitationTokenHash: tokenHash },
+          data: previous,
+        })
+        .catch(() => undefined);
+    });
+  }
+
+  /** Redeem a reset link: new password, lockout cleared, every session ended. */
+  async resetPassword(
+    token: string,
+    password: string,
+  ): Promise<AcceptInviteResult> {
+    const tokenHash = this.hashToken(token);
+    const user = await this.prisma.user.findFirst({
+      where: { invitationTokenHash: tokenHash },
+      include: {
+        institute: { select: { name: true, slug: true } },
+        student: { select: { rollNumber: true } },
+      },
+    });
+    const dead = () =>
+      new BadRequestException(
+        'This reset link is no longer valid. It may have already been used, ' +
+          'or it may have expired — request a new one from the sign-in page.',
+      );
+    if (
+      !user ||
+      user.status !== UserStatus.ACTIVE ||
+      user.invitationExpiresAt === null ||
+      user.invitationExpiresAt <= new Date()
+    ) {
+      throw dead();
+    }
+
+    const passwordHash = await this.passwords.hash(password);
+    await this.prisma.raw.$transaction(async (tx) => {
+      const used = await tx.user.updateMany({
+        where: { id: user.id, invitationTokenHash: tokenHash },
+        data: {
+          passwordHash,
+          invitationTokenHash: null,
+          invitationExpiresAt: null,
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+        },
+      });
+      if (used.count === 0) throw dead();
+      await tx.session.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    });
+
+    return {
+      email: user.email,
+      name: user.name,
+      role: user.roles[0],
+      institute: user.institute,
+      rollNumber: user.student?.rollNumber,
+    };
+  }
+
+  private async findForReset(who: {
+    email?: string;
+    instituteSlug?: string;
+    rollNumber?: string;
+  }) {
+    const include = { institute: { select: { name: true } } };
+    if (who.email) {
+      return this.prisma.user.findUnique({
+        where: { email: who.email },
+        include,
+      });
+    }
+    const institute = await this.prisma.institute.findUnique({
+      where: { slug: (who.instituteSlug ?? '').trim().toLowerCase() },
+    });
+    if (!institute) return null;
+    const student = await this.prisma.student.findUnique({
+      where: {
+        instituteId_rollNumber: {
+          instituteId: institute.id,
+          rollNumber: (who.rollNumber ?? '').trim(),
+        },
+      },
+      include: { user: { include } },
+    });
+    return student?.user ?? null;
   }
 
   /**

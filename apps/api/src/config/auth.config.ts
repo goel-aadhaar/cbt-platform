@@ -14,17 +14,15 @@ export interface AuthConfig {
   otpMaxPerWindow: number;
   otpWindowMinutes: number;
   /**
-   * Verified SES sender address — the SECONDARY mail transport. Used alone
-   * if Resend isn't configured, or as AuthModule's live fallback when a
-   * Resend send fails.
+   * Verified SES sender address — the PRIMARY mail transport. Its presence is
+   * what selects SES — see AuthModule's `MailService` factory.
    */
   sesFromEmail?: string;
   /** Display name on the From header. Falls back to a generic default. */
   sesFromName: string;
   /**
-   * Resend API key — the PRIMARY mail transport. Its presence (alongside
-   * `resendFromEmail`) is what selects the Resend adapter over SES/console —
-   * see AuthModule's `MailService` factory.
+   * Resend API key — the SECONDARY mail transport. Used alone if SES isn't
+   * configured, or as the live fallback when an SES send fails.
    */
   resendApiKey?: string;
   /** Verified sender address/domain in the Resend account. */

@@ -5,14 +5,15 @@ import {
   InvitationEmail,
   MailService,
   OtpEmail,
+  PasswordResetEmail,
   WelcomeEmail,
 } from './mail.service';
 
 /**
  * Primary/secondary mail transport (§2.6): every send goes to `primary`
- * (Resend) first; if that call throws for ANY reason — bad credentials, a
- * transient 5xx, Resend's own outage, a 429 — it is retried once against
- * `secondary` (SES) before giving up. A transactional email (a login OTP
+ * (SES) first; if that call throws for ANY reason — bad credentials, a
+ * transient 5xx, SES's own outage, throttling — it is retried once against
+ * `secondary` (Resend) before giving up. A transactional email (a login OTP
  * especially) failing silently locks someone out for no reason a retry
  * couldn't have fixed, so "the primary provider had a bad five minutes"
  * must not be that reason.
@@ -48,6 +49,12 @@ export class FailoverMailService extends MailService {
 
   sendInvitation(email: InvitationEmail): Promise<void> {
     return this.withFallback('invitation', (svc) => svc.sendInvitation(email));
+  }
+
+  sendPasswordReset(email: PasswordResetEmail): Promise<void> {
+    return this.withFallback('password reset', (svc) =>
+      svc.sendPasswordReset(email),
+    );
   }
 
   sendLoginOtp(email: OtpEmail): Promise<void> {

@@ -6,6 +6,7 @@ import {
   contactMessageContent,
   invitationContent,
   loginOtpContent,
+  passwordResetContent,
   welcomeContent,
 } from './mail-content';
 import {
@@ -13,13 +14,13 @@ import {
   InvitationEmail,
   MailService,
   OtpEmail,
+  PasswordResetEmail,
   WelcomeEmail,
 } from './mail.service';
 
 /**
- * Resend transactional email adapter (§2.6) — the PRIMARY mail transport;
- * see AuthModule's `MailService` factory for how it pairs with SES as the
- * secondary.
+ * Resend transactional email adapter (§2.6) — the SECONDARY transport, used
+ * when SES is unconfigured or a send through it fails.
  *
  * A plain REST call, not the `resend` SDK: Resend's send-email API
  * (https://resend.com/docs/api-reference/emails/send-email) is a single
@@ -98,6 +99,11 @@ export class ResendMailService extends MailService {
 
   async sendInvitation(email: InvitationEmail): Promise<void> {
     const { subject, html, text } = invitationContent(email);
+    await this.send({ to: email.to, subject, html, text });
+  }
+
+  async sendPasswordReset(email: PasswordResetEmail): Promise<void> {
+    const { subject, html, text } = passwordResetContent(email);
     await this.send({ to: email.to, subject, html, text });
   }
 

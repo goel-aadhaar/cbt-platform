@@ -3,11 +3,13 @@ import { STAFF_LOGIN_FIELD, STUDENT_LOGIN_FIELD } from '@drsk/shared';
 import {
   IsEmail,
   IsEnum,
+  IsNotEmpty,
   IsString,
   IsUUID,
   Length,
   Matches,
   ValidateBy,
+  ValidateIf,
   type ValidationArguments,
 } from 'class-validator';
 
@@ -96,6 +98,26 @@ export class VerifyOtpDto {
   @Length(6, 6)
   @Matches(/^\d{6}$/, { message: 'code must be 6 digits' })
   code: string;
+}
+
+/**
+ * POST /auth/password/forgot — staff send `email`, students send their
+ * Institute ID and Registration Number.
+ */
+export class ForgotPasswordDto {
+  @ValidateIf((o: ForgotPasswordDto) => !o.rollNumber)
+  @IsEmail()
+  email?: string;
+
+  @ValidateIf((o: ForgotPasswordDto) => !o.email)
+  @IsString()
+  @IsNotEmpty()
+  instituteSlug?: string;
+
+  @ValidateIf((o: ForgotPasswordDto) => !o.email)
+  @IsString()
+  @IsNotEmpty()
+  rollNumber?: string;
 }
 
 /**

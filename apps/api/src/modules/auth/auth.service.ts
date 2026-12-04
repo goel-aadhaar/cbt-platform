@@ -377,7 +377,12 @@ export class AuthService {
     await db.$transaction([
       db.user.update({
         where: { id: userId },
-        data: { passwordHash },
+        // Any reset link still in the inbox dies with the old password.
+        data: {
+          passwordHash,
+          invitationTokenHash: null,
+          invitationExpiresAt: null,
+        },
       }),
       db.session.updateMany({
         where: { userId, revokedAt: null, id: { not: sessionId } },
